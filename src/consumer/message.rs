@@ -42,6 +42,22 @@ impl<T> Message<T> {
         &self.message_id.id
     }
 
+    /// Per-topic index the broker assigned to the message, when the broker runs
+    /// `AppendIndexMetadataInterceptor` and exposes broker entry metadata to clients.
+    ///
+    /// The broker indexes an entry by its last message, so a batched message's
+    /// index is offset by its position in the batch.
+    #[cfg_attr(feature = "telemetry", tracing::instrument(skip_all))]
+    pub fn index(&self) -> Option<u64> {
+        let index = self.payload.broker_entry_metadata.as_ref()?.index?;
+        match (self.message_id.batch_size, self.message_id.id.batch_index) {
+            (Some(size), Some(position)) if size > 0 && position >= 0 => {
+                (index + position as u64 + 1).checked_sub(size as u64)
+            }
+            _ => Some(index),
+        }
+    }
+
     /// Get message key (partition key)
     #[cfg_attr(feature = "telemetry", tracing::instrument(skip_all))]
     pub fn key(&self) -> Option<String> {
